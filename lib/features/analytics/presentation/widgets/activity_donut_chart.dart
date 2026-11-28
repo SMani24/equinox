@@ -37,8 +37,19 @@ class ActivityDonutChart extends StatefulWidget {
 }
 
 class _ActivityDonutChartState extends State<ActivityDonutChart> {
+  static const int _initialVisibleCount = 8;
+
   bool _showDonut = false;
+  bool _showAll = false;
   int _touchedIndex = -1;
+
+  @override
+  void didUpdateWidget(covariant ActivityDonutChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.items.length <= _initialVisibleCount && _showAll) {
+      _showAll = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +66,12 @@ class _ActivityDonutChartState extends State<ActivityDonutChart> {
     final pSec = widget.productiveSeconds;
     final rSec = widget.restSeconds;
     final nSec = math.max(0, total - pSec - rSec);
+    final hasMore = widget.items.length > _initialVisibleCount;
+    final remainingCount = widget.items.length - _initialVisibleCount;
+    final visibleItems = (_showAll || !hasMore)
+        ? widget.items
+        : widget.items.take(_initialVisibleCount);
+    final maxDur = math.max(1, widget.items.first.durationSeconds);
 
     return EqCard(
       child: Column(
@@ -184,100 +201,149 @@ class _ActivityDonutChartState extends State<ActivityDonutChart> {
             ),
 
           // Ranked activity rows
-          ...widget.items.take(8).map((item) {
-            final act = item.activity;
-            final actColor = Color(act.colorHex);
-            final maxDur = math.max(1, widget.items.first.durationSeconds);
-            final barFrac = (item.durationSeconds / maxDur).clamp(0.04, 1.0);
+          AnimatedSize(
+            duration: Motion.base,
+            curve: Motion.curve,
+            alignment: Alignment.topCenter,
+            child: Column(
+              children: visibleItems.map((item) {
+                final act = item.activity;
+                final actColor = Color(act.colorHex);
+                final barFrac = (item.durationSeconds / maxDur).clamp(0.04, 1.0);
 
-            return InkWell(
-              borderRadius: BorderRadius.circular(Radii.md),
-              onTap: widget.onTapActivity != null
-                  ? () => widget.onTapActivity!(act)
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-                child: Column(
-                  children: [
-                    Row(
+                return InkWell(
+                  borderRadius: BorderRadius.circular(Radii.md),
+                  onTap: widget.onTapActivity != null
+                      ? () => widget.onTapActivity!(act)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                    child: Column(
                       children: [
-                        ActivityAvatar(
-                          iconCode: act.iconCode,
-                          colorHex: act.colorHex,
-                          size: 32,
-                          iconSize: 16,
-                          radius: 9,
-                        ),
-                        const SizedBox(width: Space.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                act.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              Row(
+                        Row(
+                          children: [
+                            ActivityAvatar(
+                              iconCode: act.iconCode,
+                              colorHex: act.colorHex,
+                              size: 32,
+                              iconSize: 16,
+                              radius: 9,
+                            ),
+                            const SizedBox(width: Space.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  DurationText(
-                                    item.durationSeconds,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: eq.textMuted,
+                                  Text(
+                                    act.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13.5,
                                     ),
                                   ),
-                                  Text(
-                                    ' · ${item.durationPercentage.toStringAsFixed(0)}%',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: eq.textMuted,
-                                    ),
+                                  Row(
+                                    children: [
+                                      DurationText(
+                                        item.durationSeconds,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: eq.textMuted,
+                                        ),
+                                      ),
+                                      Text(
+                                        ' · ${item.durationPercentage.toStringAsFixed(0)}%',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: eq.textMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                        if (item.recent14DaySeconds.isNotEmpty) ...[
-                          SizedBox(
-                            width: 46,
-                            height: 18,
-                            child: CustomPaint(
-                              painter: _MicroSparklinePainter(
-                                values: item.recent14DaySeconds,
-                                color: actColor,
-                              ),
                             ),
+                            if (item.recent14DaySeconds.isNotEmpty) ...[
+                              SizedBox(
+                                width: 46,
+                                height: 18,
+                                child: CustomPaint(
+                                  painter: _MicroSparklinePainter(
+                                    values: item.recent14DaySeconds,
+                                    color: actColor,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: Space.sm),
+                            ],
+                            ScorePill(
+                              score: item.totalScore,
+                              compact: true,
+                              showUnit: false,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: barFrac,
+                            minHeight: 4,
+                            backgroundColor: eq.surface2,
+                            valueColor: AlwaysStoppedAnimation<Color>(actColor),
                           ),
-                          const SizedBox(width: Space.sm),
-                        ],
-                        ScorePill(
-                          score: item.totalScore,
-                          compact: true,
-                          showUnit: false,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: barFrac,
-                        minHeight: 4,
-                        backgroundColor: eq.surface2,
-                        valueColor: AlwaysStoppedAnimation<Color>(actColor),
-                      ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+
+          if (hasMore) ...[
+            const SizedBox(height: Space.sm),
+            SizedBox(
+              width: double.infinity,
+              child: Material(
+                color: eq.surface2,
+                borderRadius: BorderRadius.circular(Radii.md),
+                child: InkWell(
+                  key: const ValueKey('activity_donut_show_more_toggle'),
+                  borderRadius: BorderRadius.circular(Radii.md),
+                  onTap: () => setState(() => _showAll = !_showAll),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: Space.md,
                     ),
-                  ],
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _showAll ? 'Show less' : 'Show more ($remainingCount)',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: eq.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _showAll
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: eq.accent,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            );
-          }),
+            ),
+          ],
         ],
       ),
     );

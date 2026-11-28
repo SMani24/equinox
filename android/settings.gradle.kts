@@ -24,3 +24,13 @@ plugins {
 }
 
 include(":app")
+
+gradle.beforeProject {
+    buildscript.configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "com.android.tools.build" && requested.name == "gradle") {
+                useVersion("8.13.0")
+            }
+        }
+    }
+}

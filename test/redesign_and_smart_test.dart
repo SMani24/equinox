@@ -5,6 +5,8 @@ import 'package:equinox/core/theme/app_theme.dart';
 import 'package:equinox/data/database/app_database.dart';
 import 'package:equinox/data/repositories/time_entry_repository.dart';
 import 'package:equinox/features/analytics/domain/time_slicer.dart';
+import 'package:equinox/features/analytics/presentation/widgets/activity_donut_chart.dart';
+import 'package:equinox/features/analytics/providers/analytics_provider.dart';
 import 'package:equinox/features/smart/activity_autofill.dart';
 import 'package:equinox/features/smart/gap_detector.dart';
 import 'package:equinox/features/smart/insights_engine.dart';
@@ -362,6 +364,112 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await db.close();
+    });
+  });
+
+  group('ActivityDonutChart Show More / Show Less', () {
+    List<ActivityDonutItem> buildItems(int count) {
+      return List.generate(count, (i) {
+        final durSec = (count - i) * 3600;
+        final totalSec = count * (count + 1) * 1800;
+        final act = _makeAct(
+          'act-$i',
+          'Activity ${i + 1}',
+          i.isEven ? 'productive' : 'rest',
+          i.isEven ? 1.0 : -1.0,
+          sort: i,
+        );
+        return ActivityDonutItem(
+          activity: act,
+          durationSeconds: durSec,
+          totalScore: (durSec / 3600.0) * act.coefficient,
+          durationPercentage: (durSec / totalSec) * 100.0,
+          recent14DaySeconds: List.filled(14, i * 60),
+        );
+      });
+    }
+
+    testWidgets('hides Show more button when 8 or fewer items exist', (tester) async {
+      final items = buildItems(6);
+      final totalSec = items.fold<int>(0, (sum, e) => sum + e.durationSeconds);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActivityDonutChart(
+                items: items,
+                totalDurationSeconds: totalSec,
+                productiveSeconds: totalSec ~/ 2,
+                restSeconds: totalSec - (totalSec ~/ 2),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (int i = 1; i <= 6; i++) {
+        expect(find.text('Activity $i'), findsOneWidget);
+      }
+      expect(
+        find.byKey(const ValueKey('activity_donut_show_more_toggle')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('toggles remaining activities with Show more / Show less', (tester) async {
+      final items = buildItems(11);
+      final totalSec = items.fold<int>(0, (sum, e) => sum + e.durationSeconds);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActivityDonutChart(
+                items: items,
+                totalDurationSeconds: totalSec,
+                productiveSeconds: totalSec ~/ 2,
+                restSeconds: totalSec - (totalSec ~/ 2),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initially 1..8 shown, 9..11 hidden
+      for (int i = 1; i <= 8; i++) {
+        expect(find.text('Activity $i'), findsOneWidget);
+      }
+      for (int i = 9; i <= 11; i++) {
+        expect(find.text('Activity $i'), findsNothing);
+      }
+      expect(find.text('Show more (3)'), findsOneWidget);
+
+      // Expand
+      final toggleFinder =
+          find.byKey(const ValueKey('activity_donut_show_more_toggle'));
+      await tester.ensureVisible(toggleFinder);
+      await tester.tap(toggleFinder);
+      await tester.pumpAndSettle();
+
+      for (int i = 9; i <= 11; i++) {
+        expect(find.text('Activity $i'), findsOneWidget);
+      }
+      expect(find.text('Show less'), findsOneWidget);
+
+      // Collapse again
+      await tester.ensureVisible(toggleFinder);
+      await tester.tap(toggleFinder);
+      await tester.pumpAndSettle();
+
+      for (int i = 9; i <= 11; i++) {
+        expect(find.text('Activity $i'), findsNothing);
+      }
+      expect(find.text('Show more (3)'), findsOneWidget);
     });
   });
 }
